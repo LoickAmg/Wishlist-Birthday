@@ -16,6 +16,8 @@ type SourceLink = {
   sourceId?: string;
   create?: { kind: Source["kind"]; name: string; url?: string; phone?: string };
   price: string;
+  /** Haut de la fourchette, vide pour un prix unique. */
+  priceMax: string;
   currency: string;
   url: string;
   note: string;
@@ -27,6 +29,7 @@ export type EditorItem = {
   description: string;
   categoryId: string | null;
   price: string;
+  priceMax: string;
   currency: string;
   priority: number;
   status: "disponible" | "reserve" | "offert";
@@ -67,6 +70,7 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
   const [description, setDescription] = useState(item?.description ?? "");
   const [categoryId, setCategoryId] = useState<string | null>(item?.categoryId ?? null);
   const [price, setPrice] = useState(item?.price ?? "");
+  const [priceMax, setPriceMax] = useState(item?.priceMax ?? "");
   const [currency, setCurrency] = useState(item?.currency ?? defaultCurrency);
   const [priority, setPriority] = useState(item?.priority ?? 2);
   const [status, setStatus] = useState(item?.status ?? "disponible");
@@ -189,7 +193,7 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
       const existing = sources.find((s) => s.url && new URL(s.url).hostname.replace(/^www\./, "") === host);
       setLinks((prev) => {
         if (prev.some((l) => l.url === d.url)) return prev;
-        const base = { key: newKey(), price: d.price != null ? String(d.price).replace(".", ",") : "", currency: d.currency ?? currency, url: d.url, note: "" };
+        const base = { key: newKey(), price: d.price != null ? String(d.price).replace(".", ",") : "", priceMax: "", currency: d.currency ?? currency, url: d.url, note: "" };
         return existing
           ? [...prev, { ...base, sourceId: existing.id }]
           : [...prev, { ...base, create: { kind: "site", name: d.siteName, url: `https://${new URL(d.url).hostname}` } }];
@@ -204,6 +208,7 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
     description,
     categoryId,
     price,
+    priceMax,
     currency,
     priority,
     status,
@@ -215,6 +220,7 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
       sourceId: l.sourceId,
       create: l.create ? { ...l.create, url: l.create.url ?? "" } : undefined,
       price: l.price || undefined,
+      priceMax: l.priceMax || undefined,
       currency: l.currency,
       url: l.url,
       note: l.note,
@@ -337,9 +343,11 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
         )}
 
         <label className={labelCls}>
-          Prix estimé (facultatif)
-          <div className="flex gap-2">
-            <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="25 000" className={`${inputCls} tabular`} />
+          Prix estimé (facultatif ; deuxième case pour une fourchette)
+          <div className="flex items-center gap-2">
+            <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="8 000" className={`${inputCls} tabular min-w-0`} aria-label="Prix, ou bas de la fourchette" />
+            <span className="text-sm text-givre/60">à</span>
+            <input value={priceMax} onChange={(e) => setPriceMax(e.target.value)} inputMode="decimal" placeholder="9 000" className={`${inputCls} tabular min-w-0`} aria-label="Haut de la fourchette (facultatif)" />
             <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={`${inputCls} w-28`} aria-label="Devise">
               {CURRENCIES.map((c) => (
                 <option key={c}>{c}</option>
@@ -498,7 +506,7 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
               const kind = src?.kind ?? l.create?.kind ?? "site";
               const update = (patch: Partial<SourceLink>) => setLinks((p) => p.map((x) => (x.key === l.key ? { ...x, ...patch } : x)));
               return (
-                <li key={l.key} className="cut cut-sm grid gap-2 bg-nuit p-3 sm:grid-cols-[1.2fr_1fr_1.4fr_auto] sm:items-center">
+                <li key={l.key} className="cut cut-sm grid gap-2 bg-nuit p-3 sm:grid-cols-[1fr_1.3fr_1.4fr_auto] sm:items-center">
                   <div>
                     <p className="font-semibold">
                       {l.create ? (
@@ -517,8 +525,10 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
                       {l.create && " · sera enregistrée pour la réutiliser"}
                     </p>
                   </div>
-                  <div className="flex gap-1">
-                    <input value={l.price} onChange={(e) => update({ price: e.target.value })} placeholder="Prix" inputMode="decimal" className={`${inputCls} tabular py-2`} aria-label={`Prix chez ${name}`} />
+                  <div className="flex items-center gap-1">
+                    <input value={l.price} onChange={(e) => update({ price: e.target.value })} placeholder="Prix" inputMode="decimal" className={`${inputCls} tabular min-w-0 py-2`} aria-label={`Prix chez ${name}, ou bas de la fourchette`} />
+                    <span className="text-xs text-givre/60">à</span>
+                    <input value={l.priceMax} onChange={(e) => update({ priceMax: e.target.value })} placeholder="max" inputMode="decimal" className={`${inputCls} tabular min-w-0 py-2`} aria-label={`Prix maximum chez ${name} (facultatif)`} />
                     <select value={l.currency} onChange={(e) => update({ currency: e.target.value })} className={`${inputCls} w-24 py-2`} aria-label="Devise">
                       {CURRENCIES.map((c) => (
                         <option key={c}>{c}</option>
@@ -552,7 +562,7 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
         )}
         <AddSource
           available={availableSources}
-          onAdd={(link) => setLinks((p) => [...p, { key: newKey(), price: "", currency, url: "", note: "", ...link }])}
+          onAdd={(link) => setLinks((p) => [...p, { key: newKey(), price: "", priceMax: "", currency, url: "", note: "", ...link }])}
         />
       </section>
 

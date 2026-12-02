@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getAdminItems, getCategories } from "@/lib/queries";
 import { requireAdmin } from "@/lib/auth";
-import { formatPrice, STATUS_LABEL } from "@/lib/format";
+import { formatRange, STATUS_LABEL } from "@/lib/format";
 import { deleteItem, moveItem } from "../actions";
 import { Icon } from "@/components/icons";
 import { ConfirmButton } from "@/components/admin/confirm-button";
@@ -66,7 +66,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
                 <p className="truncate text-sm text-givre/65">
                   {categories.find((c) => c.id === item.categoryId)?.name ?? "Sans catégorie"}
                   {" · "}
-                  {formatPrice(item.priceCents, item.currency) ?? "prix libre"}
+                  {formatRange(item.priceCents, item.priceMaxCents, item.currency) ?? "prix libre"}
                   {item.isSecret && " · secret"}
                 </p>
               </Link>

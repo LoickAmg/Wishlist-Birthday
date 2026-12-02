@@ -24,6 +24,14 @@ export function parsePrice(input: string | null | undefined): number | null {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
 }
 
+/** Deux saisies → fourchette en centimes ; le haut n'est gardé que s'il dépasse le bas. */
+export function parseRange(min: string | null | undefined, max: string | null | undefined): { priceCents: number | null; priceMaxCents: number | null } {
+  const lo = parsePrice(min);
+  const hi = parsePrice(max);
+  if (lo == null) return { priceCents: hi, priceMaxCents: null };
+  return { priceCents: lo, priceMaxCents: hi != null && hi > lo ? hi : null };
+}
+
 export function slugify(input: string): string {
   return input
     .normalize("NFD")
@@ -40,18 +48,36 @@ export const STATUS_LABEL = {
   offert: "Déjà offert",
 } as const;
 
-type Priced = { priceCents: number | null; currency: string; sources: { priceCents: number | null; currency: string | null }[] };
+function formatAmount(cents: number, currency: string): string {
+  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: ZERO_DECIMAL.has(currency) ? 0 : 2 }).format(cents / 100);
+}
 
-/** Prix de l'item, ou à défaut le moins cher de ses sources (« dès … »). */
+/** Prix unique (« 9 000 F CFA ») ou fourchette (« de 8 000 à 9 000 F CFA »). */
+export function formatRange(min: number | null | undefined, max: number | null | undefined, currency = "XOF"): string | null {
+  if (min == null) return max == null ? null : `jusqu'à ${formatPrice(max, currency)}`;
+  if (max == null || max <= min) return formatPrice(min, currency);
+  return `de ${formatAmount(min, currency)} à ${formatPrice(max, currency)}`;
+}
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+type PricedSource = { priceCents: number | null; priceMaxCents: number | null; currency: string | null };
+type Priced = { priceCents: number | null; priceMaxCents: number | null; currency: string; sources: PricedSource[] };
+
+/**
+ * Prix affiché d'un item : sa propre fourchette, sinon celle qui couvre toutes ses sources
+ * (du moins cher au plus cher, dans la devise de la première source chiffrée).
+ */
 export function displayPrice(item: Priced): string | null {
-  const own = formatPrice(item.priceCents, item.currency);
-  if (own) return own;
-  const priced = item.sources
-    .filter((s) => s.priceCents != null)
-    .sort((a, b) => (a.priceCents ?? 0) - (b.priceCents ?? 0));
+  const own = formatRange(item.priceCents, item.priceMaxCents, item.currency);
+  if (own) return capitalize(own);
+  const priced = item.sources.filter((s) => s.priceCents != null);
   if (!priced.length) return null;
-  const cheapest = formatPrice(priced[0].priceCents, priced[0].currency ?? item.currency);
-  return priced.length > 1 ? `Dès ${cheapest}` : cheapest;
+  const currency = priced[0].currency ?? item.currency;
+  const same = priced.filter((s) => (s.currency ?? item.currency) === currency);
+  const min = Math.min(...same.map((s) => s.priceCents!));
+  const max = Math.max(...same.map((s) => Math.max(s.priceCents!, s.priceMaxCents ?? 0)));
+  return capitalize(formatRange(min, max, currency)!);
 }
 
 /** Lien de recherche pour trouver l'item soi-même (titre + marque si connue). */

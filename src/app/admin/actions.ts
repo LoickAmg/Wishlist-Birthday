@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
-import { parsePrice, slugify } from "@/lib/format";
+import { parseRange, slugify } from "@/lib/format";
 import { importProduct, type ImportedProduct } from "@/lib/product-import";
 import { storeImage } from "@/lib/storage";
 import { randomToken } from "@/lib/security";
@@ -23,6 +23,7 @@ const sourceLink = z.object({
     })
     .optional(),
   price: z.string().max(30).optional(),
+  priceMax: z.string().max(30).optional(),
   currency: z.string().length(3).optional(),
   url: z.string().trim().url().max(1000).optional().or(z.literal("")),
   note: z.string().max(300).optional(),
@@ -34,6 +35,7 @@ const itemPayload = z.object({
   description: z.string().max(2000).default(""),
   categoryId: z.string().uuid().nullable(),
   price: z.string().max(30).optional(),
+  priceMax: z.string().max(30).optional(),
   currency: z.string().length(3).default("XOF"),
   priority: z.number().int().min(1).max(3).default(2),
   status: z.enum(["disponible", "reserve", "offert"]).default("disponible"),
@@ -82,7 +84,7 @@ export async function saveItem(_: SaveState, form: FormData): Promise<SaveState>
     title: payload.title,
     description: payload.description.trim(),
     categoryId: payload.categoryId,
-    priceCents: parsePrice(payload.price),
+    ...parseRange(payload.price, payload.priceMax),
     currency: payload.currency.toUpperCase(),
     priority: payload.priority,
     status: payload.status,
@@ -132,7 +134,7 @@ export async function saveItem(_: SaveState, form: FormData): Promise<SaveState>
     await db.insert(schema.itemSources).values({
       itemId,
       sourceId,
-      priceCents: parsePrice(s.price),
+      ...parseRange(s.price, s.priceMax),
       currency: s.currency ?? null,
       url: s.url || null,
       note: s.note ?? "",

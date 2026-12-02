@@ -53,7 +53,7 @@ Pour remplir la liste d'un coup (infos + photos du PC), copier `import/exemple.j
 npm run items:import -- import/items.json
 ```
 
-Sans option, la commande affiche seulement un aperçu et signale les erreurs (catégorie inconnue, photo introuvable). `--ecrire` enregistre dans la base locale ; `--prod --ecrire` enregistre sur le site en ligne, avec `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_SITE_URL` et `CRON_SECRET` dans `.env.production.local` (jamais versionné). Les photos sont réduites à 1600 px en WebP, les sources retrouvées par leur nom ou créées (site web et téléphone pour chacune), les attributs appris par catégorie. Un titre déjà présent est ignoré : on peut relancer sans doublon. Avec `--completer`, les photos d'un item déjà présent sont ajoutées à la suite des siennes. Le dossier `import/` n'est pas versionné, sauf l'exemple.
+Sans option, la commande affiche seulement un aperçu et signale les erreurs (catégorie inconnue, photo introuvable). `--ecrire` enregistre dans la base locale ; `--prod --ecrire` enregistre sur le site en ligne, avec `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_SITE_URL` et `CRON_SECRET` dans `.env.production.local` (jamais versionné). Les photos sont réduites à 1600 px en WebP, les sources retrouvées par leur nom ou créées (site web et téléphone pour chacune), les attributs appris par catégorie. Un titre déjà présent est ignoré : on peut relancer sans doublon. Avec `--completer`, un item déjà présent est mis à jour : prix (`prix` et `prixMax` pour une fourchette), description, note privée ajoutée, photos à la suite des siennes, sources reliées ou mises à jour. Le dossier `import/` n'est pas versionné, sauf l'exemple.
 
 ## Commandes
 

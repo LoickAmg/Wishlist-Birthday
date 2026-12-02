@@ -9,7 +9,8 @@
  *
  * Même logique que l'admin : sources retrouvées par leur nom ou créées, attributs appris par catégorie,
  * photos réduites à 1600 px en WebP. Un item dont le titre existe déjà est ignoré (relance sans doublon),
- * sauf avec --completer : ses photos et liens d'images sont alors ajoutés à la suite des siens.
+ * sauf avec --completer : ses prix, description et note privée sont mis à jour, ses photos ajoutées à la suite
+ * des siennes, et ses sources reliées ou mises à jour (prix, fourchette, lien).
  */
 import { loadEnvConfig } from "@next/env";
 
@@ -24,12 +25,12 @@ loadEnvConfig(process.cwd(), !PROD);
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { eq, ilike, sql } from "drizzle-orm";
+import { and, eq, ilike, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { z } from "zod";
 import { createDb } from "../src/db/client";
 import * as schema from "../src/db/schema";
-import { parsePrice, slugify } from "../src/lib/format";
+import { parseRange, slugify } from "../src/lib/format";
 import { sniffImage } from "../src/lib/image-sniff";
 
 const source = z.object({
@@ -42,6 +43,8 @@ const source = z.object({
   /** Lien direct vers le produit chez cette source. */
   lien: z.string().trim().url().max(1000).optional(),
   prix: z.union([z.string(), z.number()]).optional(),
+  /** Haut de la fourchette (« de 2 500 à 4 000 selon le modèle »). */
+  prixMax: z.union([z.string(), z.number()]).optional(),
   devise: z.string().length(3).optional(),
   note: z.string().max(300).optional(),
 });
@@ -52,6 +55,7 @@ const entry = z.object({
   /** Slug ou nom de catégorie : chaussures, vetements, accessoires, tech, jeux, livres, parfums, maison, experiences, abonnements, autre. */
   categorie: z.string().optional(),
   prix: z.union([z.string(), z.number()]).optional(),
+  prixMax: z.union([z.string(), z.number()]).optional(),
   devise: z.string().length(3).optional(),
   /** 1 = sympa, 2 = envie, 3 = coup de cœur. */
   envie: z.number().int().min(1).max(3).default(2),
@@ -64,6 +68,10 @@ const entry = z.object({
   notesPrivees: z.string().max(4000).default(""),
   secret: z.boolean().default(false),
 });
+
+const str = (v: string | number | undefined) => (v == null ? null : String(v));
+const range = (min?: string | number, max?: string | number) => parseRange(str(min), str(max));
+type SourceEntry = z.infer<typeof source>;
 
 const masked = (u?: string) => (u ? u.replace(/\/\/[^@]*@/, "//•••@").replace(/\?.*$/, "") : "base locale (PGlite)");
 
@@ -109,6 +117,41 @@ async function main() {
   const [settings] = await db.select().from(schema.settings).where(eq(schema.settings.id, 1));
   const defaultCurrency = settings?.defaultCurrency ?? "XOF";
 
+  /** Source retrouvée par son nom (complétée si besoin) ou créée, puis reliée à l'item ; un lien existant est mis à jour. */
+  const linkSource = async (itemId: string, s: SourceEntry) => {
+    let [found] = await db.select().from(schema.sources).where(ilike(schema.sources.name, s.nom)).limit(1);
+    if (!found) {
+      [found] = await db.insert(schema.sources).values({ kind: s.type, name: s.nom, url: s.url ?? null, phone: s.telephone ?? null }).returning();
+    } else if ((!found.url && s.url) || (!found.phone && s.telephone)) {
+      await db
+        .update(schema.sources)
+        .set({ url: found.url ?? s.url ?? null, phone: found.phone ?? s.telephone ?? null })
+        .where(eq(schema.sources.id, found.id));
+    }
+    await db.update(schema.sources).set({ lastUsedAt: new Date() }).where(eq(schema.sources.id, found.id));
+    const values = { ...range(s.prix, s.prixMax), currency: s.devise ?? null, url: s.lien ?? null, note: s.note ?? "" };
+    const [link] = await db
+      .select()
+      .from(schema.itemSources)
+      .where(and(eq(schema.itemSources.itemId, itemId), eq(schema.itemSources.sourceId, found.id)))
+      .limit(1);
+    if (!link) {
+      await db.insert(schema.itemSources).values({ itemId, sourceId: found.id, ...values });
+      return "ajoutée";
+    }
+    // Mise à jour : seules les informations fournies remplacent l'existant.
+    await db
+      .update(schema.itemSources)
+      .set({
+        ...(s.prix != null || s.prixMax != null ? { priceCents: values.priceCents, priceMaxCents: values.priceMaxCents } : {}),
+        ...(s.devise ? { currency: values.currency } : {}),
+        ...(s.lien ? { url: values.url } : {}),
+        ...(s.note ? { note: values.note } : {}),
+      })
+      .where(and(eq(schema.itemSources.itemId, itemId), eq(schema.itemSources.sourceId, found.id)));
+    return "mise à jour";
+  };
+
   console.log(`Cible : ${masked(process.env.DATABASE_URL)} · ${list.length} item(s) · ${WRITE ? "ÉCRITURE" : "aperçu (ajoute --ecrire pour enregistrer)"}\n`);
 
   let added = 0;
@@ -131,7 +174,7 @@ async function main() {
 
     const summary = [
       cat?.name ?? "sans catégorie",
-      it.prix != null ? `${it.prix} ${it.devise ?? defaultCurrency}` : "sans prix",
+      it.prix != null ? `${it.prix}${it.prixMax != null ? ` à ${it.prixMax}` : ""} ${it.devise ?? defaultCurrency}` : "sans prix",
       `${photos.length + it.imagesLiens.length} image(s)`,
       `${it.sources.length} source(s)`,
       it.secret ? "SECRET" : null,
@@ -142,23 +185,45 @@ async function main() {
     }
     if (existing) {
       const extra = photos.length + it.imagesLiens.length;
-      if (!COMPLETE || !extra) {
-        console.log(`↷ ${it.titre} : existe déjà, ignoré${extra ? " (--completer pour ajouter ses photos)" : ""}`);
+      const hasPrice = it.prix != null || it.prixMax != null;
+      const changes = [
+        hasPrice ? `prix ${it.prix ?? "?"}${it.prixMax != null ? ` à ${it.prixMax}` : ""}` : null,
+        extra ? `${extra} image(s) en plus` : null,
+        it.sources.length ? `${it.sources.length} source(s) à relier ou mettre à jour` : null,
+        it.description.trim() ? "description" : null,
+        it.notesPrivees ? "note privée ajoutée" : null,
+      ].filter(Boolean);
+      if (!COMPLETE || !changes.length) {
+        console.log(`↷ ${it.titre} : existe déjà, ignoré${changes.length ? " (--completer pour le mettre à jour)" : ""}`);
         continue;
       }
-      console.log(`${WRITE ? "+" : "·"} ${it.titre} : existe déjà, ${extra} image(s) à ajouter`);
+      console.log(`${WRITE ? "~" : "·"} ${it.titre} : existe déjà → ${changes.join(", ")}`);
       if (!WRITE) continue;
-      const [{ next }] = await db
-        .select({ next: sql<number>`coalesce(max(${schema.itemImages.position}) + 1, 0)` })
-        .from(schema.itemImages)
-        .where(eq(schema.itemImages.itemId, existing.id));
-      const added = [
-        ...(await Promise.all(photos.map(async (p) => ({ url: await storePhoto(p), origin: "upload" as const })))),
-        ...it.imagesLiens.map((url) => ({ url, origin: "lien" as const })),
-      ];
+      const [current] = await db.select({ notes: schema.items.privateNotes }).from(schema.items).where(eq(schema.items.id, existing.id));
       await db
-        .insert(schema.itemImages)
-        .values(added.map((img, i) => ({ itemId: existing.id, url: img.url, origin: img.origin, alt: it.titre, position: Number(next) + i })));
+        .update(schema.items)
+        .set({
+          ...(hasPrice ? range(it.prix, it.prixMax) : {}),
+          ...(it.devise ? { currency: it.devise.toUpperCase() } : {}),
+          ...(it.description.trim() ? { description: it.description.trim() } : {}),
+          ...(it.notesPrivees ? { privateNotes: [current?.notes, it.notesPrivees].filter(Boolean).join("\n") } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.items.id, existing.id));
+      if (extra) {
+        const [{ next }] = await db
+          .select({ next: sql<number>`coalesce(max(${schema.itemImages.position}) + 1, 0)` })
+          .from(schema.itemImages)
+          .where(eq(schema.itemImages.itemId, existing.id));
+        const more = [
+          ...(await Promise.all(photos.map(async (p) => ({ url: await storePhoto(p), origin: "upload" as const })))),
+          ...it.imagesLiens.map((url) => ({ url, origin: "lien" as const })),
+        ];
+        await db
+          .insert(schema.itemImages)
+          .values(more.map((img, i) => ({ itemId: existing.id, url: img.url, origin: img.origin, alt: it.titre, position: Number(next) + i })));
+      }
+      for (const src of it.sources) console.log(`    source ${src.nom} : ${await linkSource(existing.id, src)}`);
       completed++;
       continue;
     }
@@ -186,7 +251,7 @@ async function main() {
         title: it.titre,
         description: it.description.trim(),
         categoryId: cat?.id ?? null,
-        priceCents: parsePrice(it.prix != null ? String(it.prix) : null),
+        ...range(it.prix, it.prixMax),
         currency: (it.devise ?? defaultCurrency).toUpperCase(),
         priority: it.envie,
         isSecret: it.secret,
@@ -200,27 +265,7 @@ async function main() {
       await db.insert(schema.itemImages).values(images.map((img, position) => ({ itemId: row.id, url: img.url, origin: img.origin, alt: it.titre, position })));
     }
 
-    const seen = new Set<string>();
-    for (const s of it.sources) {
-      let [found] = await db.select().from(schema.sources).where(ilike(schema.sources.name, s.nom)).limit(1);
-      if (!found) {
-        [found] = await db
-          .insert(schema.sources)
-          .values({ kind: s.type, name: s.nom, url: s.url ?? null, phone: s.telephone ?? null })
-          .returning();
-      }
-      if (seen.has(found.id)) continue;
-      seen.add(found.id);
-      await db.update(schema.sources).set({ lastUsedAt: new Date() }).where(eq(schema.sources.id, found.id));
-      await db.insert(schema.itemSources).values({
-        itemId: row.id,
-        sourceId: found.id,
-        priceCents: parsePrice(s.prix != null ? String(s.prix) : null),
-        currency: s.devise ?? null,
-        url: s.lien ?? null,
-        note: s.note ?? "",
-      });
-    }
+    for (const src of it.sources) await linkSource(row.id, src);
 
     if (cat) {
       for (const [key, value] of Object.entries(attributes)) {

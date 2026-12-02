@@ -80,6 +80,8 @@ export const items = pgTable(
     description: text("description").notNull().default(""),
     categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
     priceCents: integer("price_cents"),
+    /** Haut de la fourchette (« de 8 000 à 9 000 ») ; vide pour un prix unique. */
+    priceMaxCents: integer("price_max_cents"),
     currency: text("currency").notNull().default("XOF"),
     status: itemStatus("status").notNull().default("disponible"),
     isSecret: boolean("is_secret").notNull().default(false),
@@ -130,6 +132,7 @@ export const itemSources = pgTable(
       .notNull()
       .references(() => sources.id, { onDelete: "cascade" }),
     priceCents: integer("price_cents"),
+    priceMaxCents: integer("price_max_cents"),
     currency: text("currency"),
     url: text("url"),
     note: text("note").notNull().default(""),

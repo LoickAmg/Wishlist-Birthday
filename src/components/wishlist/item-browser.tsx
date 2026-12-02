@@ -70,6 +70,11 @@ export function ItemBrowser({ items, categories, turnstileSiteKey }: { items: Pu
         {visible.map((item, idx) => {
           const cover = item.images[0];
           const price = displayPrice(item);
+          // Où le trouver, du moins cher au plus cher : deux noms au plus sur la carte, le reste dans la fiche.
+          const names = [...item.sources]
+            .sort((a, b) => (a.priceCents ?? Infinity) - (b.priceCents ?? Infinity))
+            .map((s) => s.name);
+          const where = names.length ? names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : "") : null;
           const taken = item.status !== "disponible";
           return (
             <li key={item.id} data-reveal>
@@ -110,7 +115,10 @@ export function ItemBrowser({ items, categories, turnstileSiteKey }: { items: Pu
                   <h3 className="font-display text-2xl font-extrabold uppercase leading-[1.02] tracking-wide text-os">{item.title}</h3>
                   {item.priority === 3 && <p className="font-serif text-lg italic text-givre">Celui-là me ferait vraiment plaisir.</p>}
                   <div className="mt-auto flex items-center justify-between pt-3">
-                    <span className="tabular text-givre/80">{price ?? "Prix libre"}</span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="tabular text-givre/80">{price ?? "Prix libre"}</span>
+                      {where && <span className="truncate text-xs text-givre/55">chez {where}</span>}
+                    </span>
                     <span className="flex items-center gap-1 text-sm font-semibold text-azur transition-transform duration-200 group-hover:translate-x-1">
                       Voir <Icon name="arrow-right" size={18} />
                     </span>

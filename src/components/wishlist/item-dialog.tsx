@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { PublicItem } from "@/lib/queries";
-import { displayPrice, formatPrice, searchUrl, STATUS_LABEL } from "@/lib/format";
+import { displayPrice, formatRange, searchUrl, STATUS_LABEL } from "@/lib/format";
 import { cancelReservation, reserveItem } from "@/app/actions/reservations";
 import { Icon } from "@/components/icons";
 import { Turnstile } from "./turnstile";
@@ -179,7 +179,7 @@ export function ItemDialog({ item, categoryName, onClose, turnstileSiteKey }: Pr
                 {sources.length > 0 && (
                 <ul className="flex flex-col gap-1.5">
                   {sources.map((s, i) => {
-                    const p = formatPrice(s.priceCents, s.currency ?? item.currency);
+                    const p = formatRange(s.priceCents, s.priceMaxCents, s.currency ?? item.currency);
                     const label = (
                       <>
                         <span className="font-semibold">{s.name}</span>

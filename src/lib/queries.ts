@@ -39,6 +39,7 @@ export async function getPublicItems() {
       description: schema.items.description,
       categoryId: schema.items.categoryId,
       priceCents: schema.items.priceCents,
+      priceMaxCents: schema.items.priceMaxCents,
       currency: schema.items.currency,
       status: schema.items.status,
       priority: schema.items.priority,
@@ -56,6 +57,7 @@ export async function getPublicItems() {
           .select({
             itemId: schema.itemSources.itemId,
             priceCents: schema.itemSources.priceCents,
+            priceMaxCents: schema.itemSources.priceMaxCents,
             currency: schema.itemSources.currency,
             url: schema.itemSources.url,
             name: schema.sources.name,
@@ -73,7 +75,7 @@ export async function getPublicItems() {
     // Les contacts restent privés : seul leur prénom ou nom est montré, jamais le téléphone.
     sources: links
       .filter((l) => l.itemId === r.id)
-      .map((l) => ({ name: l.name, kind: l.kind, url: l.kind === "contact" ? null : l.url, priceCents: l.priceCents, currency: l.currency })),
+      .map((l) => ({ name: l.name, kind: l.kind, url: l.kind === "contact" ? null : l.url, priceCents: l.priceCents, priceMaxCents: l.priceMaxCents, currency: l.currency })),
   }));
 }
 
