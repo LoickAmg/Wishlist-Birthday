@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+/* « Le Sablier bleu » : couleurs nommées, aucune couleur Tailwind par défaut. */
+@theme {
+  --color-*: initial;
+  --color-abysse: #050a14;
+  --color-nuit: #0b1a33;
+  --color-nuit-2: #10244a;
+  --color-cobalt: #1e4fd8;
+  --color-azur: #5b8cff;
+  --color-givre: #d6e4ff;
+  --color-os: #eef2f7;
+  --color-encre: #000000;
+  --color-ligne: rgb(91 140 255 / 0.18);
+  --color-danger: #ff6b7a;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-display: var(--font-shoulders), "Arial Narrow", sans-serif;
+  --font-serif: var(--font-instrument), Georgia, serif;
+  --font-sans: var(--font-hanken), system-ui, sans-serif;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-quart: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+:root {
+  color-scheme: dark;
+  --cut: 18px;
+}
+
+html {
+  background: var(--color-abysse);
+  color: var(--color-os);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01";
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-cobalt);
+  color: var(--color-os);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-azur);
+  outline-offset: 3px;
+}
+
+/* Lenis */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* Panneau coupé en diagonale (angle haut-droit et bas-gauche), signature des menus. */
+.cut {
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+}
+.cut-sm {
+  --cut: 10px;
+}
+
+/* Grain très léger pour éviter les aplats numériques. */
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Éléments révélés au défilement : visibles par défaut (sans JavaScript), masqués seulement quand l'animation est prête. */
+html.motion-ready [data-reveal] {
+  opacity: 0;
+  transform: translateY(28px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  html.motion-ready [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+}
