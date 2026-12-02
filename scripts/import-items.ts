@@ -73,6 +73,18 @@ const str = (v: string | number | undefined) => (v == null ? null : String(v));
 const range = (min?: string | number, max?: string | number) => parseRange(str(min), str(max));
 type SourceEntry = z.infer<typeof source>;
 
+/** Clé de comparaison d'un titre : minuscules, sans accents ni ponctuation, sans « s » final de chaque mot. */
+const titleKey = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .map((w) => (w.length > 3 ? w.replace(/s$/, "") : w))
+    .join(" ");
+
 const masked = (u?: string) => (u ? u.replace(/\/\/[^@]*@/, "//•••@").replace(/\?.*$/, "") : "base locale (PGlite)");
 
 async function storePhoto(absPath: string): Promise<string> {
@@ -114,6 +126,7 @@ async function main() {
   const db = await createDb();
   openDb = db;
   const categories = await db.select().from(schema.categories);
+  const allTitles = await db.select({ id: schema.items.id, title: schema.items.title }).from(schema.items);
   const [settings] = await db.select().from(schema.settings).where(eq(schema.settings.id, 1));
   const defaultCurrency = settings?.defaultCurrency ?? "XOF";
 
@@ -170,7 +183,10 @@ async function main() {
         problems.push(`photo introuvable : ${p}`);
       }
     }
-    const [existing] = await db.select({ id: schema.items.id }).from(schema.items).where(ilike(schema.items.title, it.titre)).limit(1);
+    // Doublon : même titre à la casse, aux accents, à la ponctuation et aux pluriels près (« Vans classique » = « Vans classiques »).
+    const key = titleKey(it.titre);
+    const existing = allTitles.find((t) => titleKey(t.title) === key);
+    if (existing && existing.title !== it.titre) console.log(`  (« ${it.titre} » correspond à « ${existing.title} » déjà en ligne)`);
 
     const summary = [
       cat?.name ?? "sans catégorie",
