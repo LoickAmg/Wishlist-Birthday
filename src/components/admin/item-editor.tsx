@@ -56,6 +56,11 @@ const KIND_LABEL = { site: "Site", contact: "Contact", magasin: "Magasin" } as c
 let keySeq = 0;
 const newKey = () => `k${++keySeq}`;
 
+const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"];
+const MAX_IMAGES = 12;
+/** Vercel refuse les envois de plus de 4,5 Mo : marge pour le reste du formulaire. */
+const MAX_SEND_BYTES = 3.8 * 1024 * 1024;
+
 export function ItemEditor({ item, categories, sources, profile, defaultCurrency }: Props) {
   const [state, formAction, saving] = useActionState(saveItem, undefined);
   const [title, setTitle] = useState(item?.title ?? "");
@@ -71,6 +76,9 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
   const [images, setImages] = useState<ImageRef[]>(item?.images ?? []);
   const [links, setLinks] = useState<SourceLink[]>(item?.sources ?? []);
   const [files, setFiles] = useState<File[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [preparing, setPreparing] = useState(0);
+  const [fileMsg, setFileMsg] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState("");
   const [productUrl, setProductUrl] = useState("");
   const [importMsg, setImportMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -114,6 +122,28 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
     files.forEach((f) => dt.items.add(f));
     fileInput.current.files = dt.files;
   }, [files]);
+
+  // Photos choisies ou glissées : compressées dans le navigateur puis ajoutées à la file d'envoi.
+  const addFiles = async (list: File[]) => {
+    const accepted = list.filter((f) => ACCEPTED.includes(f.type));
+    const room = MAX_IMAGES - images.length - files.length;
+    const ignored = list.length - accepted.length;
+    const kept = accepted.slice(0, Math.max(0, room));
+    const notes: string[] = [];
+    if (ignored > 0) notes.push(`${ignored} fichier${ignored > 1 ? "s ignorés" : " ignoré"} (ce n'est pas une image reconnue)`);
+    if (accepted.length > kept.length) notes.push(`${MAX_IMAGES} images au maximum par item`);
+    setFileMsg(notes.length ? `${notes.join(" ; ")}.` : null);
+    if (!kept.length) return;
+    setPreparing((n) => n + kept.length);
+    try {
+      const picked = await Promise.all(kept.map((f) => compressImage(f)));
+      setFiles((f) => [...f, ...picked.filter((p) => !f.some((x) => x.name === p.name && x.size === p.size))].slice(0, MAX_IMAGES));
+    } finally {
+      setPreparing((n) => n - kept.length);
+    }
+  };
+  const pendingBytes = files.reduce((n, f) => n + f.size, 0);
+  const tooHeavy = pendingBytes > MAX_SEND_BYTES;
 
   const previews = useMemo(() => files.map((f) => ({ name: f.name, url: URL.createObjectURL(f) })), [files]);
   useEffect(() => () => previews.forEach((p) => URL.revokeObjectURL(p.url)), [previews]);
@@ -336,7 +366,23 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
       </section>
 
       {/* Images */}
-      <section className="flex flex-col gap-4">
+      <section
+        className="flex flex-col gap-4"
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.files.length) return;
+          e.preventDefault();
+          setDragging(false);
+          void addFiles(Array.from(e.dataTransfer.files));
+        }}
+      >
         <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide">Images</h2>
         {(images.length > 0 || previews.length > 0) && (
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
@@ -404,13 +450,34 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
               accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
               multiple
               className="sr-only"
-              onChange={async (e) => {
-                const picked = await Promise.all(Array.from(e.target.files ?? []).map((f) => compressImage(f)));
-                setFiles((f) => [...f, ...picked.filter((p) => !f.some((x) => x.name === p.name && x.size === p.size))].slice(0, 8));
+              onChange={(e) => {
+                const list = Array.from(e.target.files ?? []);
+                // Le champ est resynchronisé avec « files » juste après : on part de ce qui est nouveau.
+                void addFiles(list.filter((f) => !files.some((x) => x.name === f.name && x.size === f.size)));
               }}
             />
           </label>
         </div>
+        <button
+          type="button"
+          className={`cut-sm flex cursor-pointer flex-col items-center gap-1 border border-dashed px-4 py-6 text-center text-sm transition-colors ${
+            dragging ? "border-azur bg-cobalt/20 text-os" : "border-ligne text-givre/75 hover:border-azur/60"
+          }`}
+          onClick={() => fileInput.current?.click()}
+        >
+          <Icon name="upload" size={22} />
+          <span className="font-semibold">{dragging ? "Lâche les photos ici" : "Glisse plusieurs photos ici, ou clique pour les choisir"}</span>
+          <span className="text-xs text-givre/55">
+            {preparing > 0 ? `Préparation de ${preparing} photo${preparing > 1 ? "s" : ""}…` : `${images.length + files.length} / ${MAX_IMAGES} images`}
+          </span>
+        </button>
+        {fileMsg && <p className="text-sm text-givre/75">{fileMsg}</p>}
+        {tooHeavy && (
+          <p className="text-sm text-danger">
+            Ces photos pèsent {(pendingBytes / 1024 / 1024).toFixed(1)} Mo : c&apos;est trop pour un seul envoi. Retire-en quelques-unes, enregistre,
+            puis ajoute les autres.
+          </p>
+        )}
         <p className="text-xs text-givre/55">JPEG, PNG, WebP, AVIF ou GIF, 5 Mo maximum par image. La première image sert de couverture.</p>
       </section>
 
@@ -497,7 +564,7 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
 
       <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-ligne bg-abysse/95 px-4 py-4 backdrop-blur sm:-mx-8 sm:px-8">
         <FormError message={state?.error} />
-        <button type="submit" disabled={saving || !title.trim()} className={`${primaryBtn} sm:self-end`}>
+        <button type="submit" disabled={saving || !title.trim() || tooHeavy || preparing > 0} className={`${primaryBtn} sm:self-end`}>
           {saving ? "Enregistrement…" : item ? "Enregistrer les modifications" : "Ajouter à la liste"}
         </button>
       </div>
