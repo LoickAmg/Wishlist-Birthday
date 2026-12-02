@@ -57,7 +57,7 @@ export function Countdown(props: Props) {
     <div className="flex flex-col gap-6 sm:gap-8">
       <div className="flex items-end gap-3 sm:gap-5">
         <span
-          className="tabular font-display font-black leading-[0.78] tracking-tighter -skew-x-6 text-os text-[clamp(7rem,34vw,22rem)] transition-opacity duration-300"
+          className="tabular font-display font-black leading-[0.78] tracking-tighter -skew-x-6 text-os text-[clamp(8rem,44vw,22rem)] transition-opacity duration-300"
           style={{ opacity: s ? 1 : 0.15 }}
           aria-hidden={!s}
         >

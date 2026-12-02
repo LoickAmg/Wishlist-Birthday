@@ -1,36 +1,71 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Wishlist d'anniversaire
 
-## Getting Started
+Liste de souhaits pour le 7 janvier : compte à rebours, cadeaux réservables sans compte, participation par Mobile Money, et une administration pensée pour ajouter un item en quelques secondes.
 
-First, run the development server:
+Direction artistique « Le Sablier bleu » : memento mori et menus de jeu, en bleu profond, blanc cassé et noir.
 
-```bash
+## Fonctionnalités
+
+- Compte à rebours jusqu'au 7 janvier (heure du Bénin), sablier qui se vide au fil de l'année, écran spécial le jour même.
+- Liste filtrable par catégorie, fiche détaillée, réservation « Je le réserve » ou « Déjà offert », annulation depuis l'appareil qui a réservé.
+- Offrir autrement : numéros MTN MoMo et Moov Money, bouton copier. Aucun paiement ne passe par le site.
+- Administration avec double authentification (mot de passe + code TOTP).
+- Ajout express : coller le lien d'une page produit remplit le titre, le prix, les images, la catégorie et la source.
+- Attributs appris par catégorie : la pointure, la taille ou la marque déjà saisies se pré-remplissent.
+- Sources réutilisables (sites, magasins, contacts), notes privées, images par lien ou depuis l'appareil (compressées avant l'envoi).
+- E-mail à chaque réservation : anonyme par défaut, détaillé ou résumé quotidien au choix.
+
+## Lancer en local
+
+Aucune base à installer : sans `DATABASE_URL`, une base Postgres embarquée (PGlite) est créée dans `.data/`.
+
+```powershell
+npm install
+npm run db:migrate
+npm run admin:create -- ton@email.com
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`admin:create` demande le mot de passe (12 caractères minimum) sans l'afficher, puis affiche un QR code à scanner avec une application d'authentification (Aegis, 2FAS, Google Authenticator…). Relancer la commande remplace le compte et ferme toutes les sessions.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Administration : `http://localhost:3000/admin` (aucun lien public n'y mène).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Mise en ligne (Vercel + Neon, offres gratuites)
 
-## Learn More
+1. **Neon** : créer un projet, copier la chaîne de connexion « pooled ».
+2. **Vercel** : importer le dépôt, puis dans *Settings → Environment Variables* renseigner les variables de `.env.example` (au minimum `DATABASE_URL`, `IP_SALT`, `CRON_SECRET`, `NEXT_PUBLIC_SITE_URL`).
+3. **Vercel Blob** : *Storage → Create → Blob*, relier au projet (ajoute `BLOB_READ_WRITE_TOKEN`).
+4. Depuis ton PC, avec la chaîne Neon :
 
-To learn more about Next.js, take a look at the following resources:
+   ```powershell
+   $env:DATABASE_URL = "postgresql://…"
+   npm run db:migrate
+   npm run admin:create -- ton@email.com
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+5. Facultatif mais recommandé : **Resend** (`RESEND_API_KEY`) pour les e-mails, **Cloudflare Turnstile** (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) contre les réservations automatiques.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Commandes
 
-## Deploy on Vercel
+| Commande | Rôle |
+| --- | --- |
+| `npm run dev` | Serveur de développement |
+| `npm run build` | Construction de production |
+| `npm run lint` / `npm run typecheck` | Contrôles |
+| `npm run db:generate` | Nouvelle migration après une modification de `src/db/schema.ts` |
+| `npm run db:migrate` | Applique les migrations et les catégories de départ |
+| `npm run admin:create -- e-mail` | Crée ou remplace le compte administrateur |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Sécurité
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Pages et actions d'administration vérifiées côté serveur, session en cookie `httpOnly` / `SameSite=Strict`, expirée après 7 jours, révoquée à la déconnexion, pages jamais mises en cache.
+- Mot de passe haché (Argon2id), double authentification obligatoire, verrouillage progressif après 5 échecs, message d'erreur unique.
+- Base accessible seulement depuis le serveur ; RLS activée sur toutes les tables.
+- Limitation de débit des réservations et des connexions, stockée en base.
+- Import de liens protégé contre les requêtes vers des adresses internes (SSRF), images envoyées vérifiées par leur contenu réel.
+- Adresses IP jamais stockées en clair (empreinte hachée, effacée après 30 jours), réservations supprimées à partir du 1er février.
+
+## Crédits
+
+Icônes : [Papicons](https://github.com/PapillonApp/Papicons) (licence MIT). Icônes cadeau, copier et envoyer dessinées dans le même style.
+Polices : Big Shoulders, Instrument Serif, Hanken Grotesk (Google Fonts, licence OFL).

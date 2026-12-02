@@ -73,8 +73,10 @@ export async function saveItem(_: SaveState, form: FormData): Promise<SaveState>
     return { error: e instanceof Error ? e.message : "Échec de l'envoi de l'image." };
   }
 
-  const attributes = Object.fromEntries(
-    Object.entries(payload.attributes).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v),
+  const attributes: Record<string, string> = Object.fromEntries(
+    Object.entries(payload.attributes)
+      .map(([k, v]) => [k, v.trim()] as const)
+      .filter(([, v]) => v.length > 0),
   );
   const values = {
     title: payload.title,

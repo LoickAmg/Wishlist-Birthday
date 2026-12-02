@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { randomToken, sha256 } from "./security";
 
@@ -54,7 +54,7 @@ async function readSession() {
   const [row] = await db
     .select()
     .from(schema.sessions)
-    .where(and(eq(schema.sessions.tokenHash, sha256(token)), gt(schema.sessions.expiresAt, new Date())))
+    .where(and(eq(schema.sessions.tokenHash, sha256(token)), gt(schema.sessions.expiresAt, sql`now()`)))
     .limit(1);
   return row ?? null;
 }

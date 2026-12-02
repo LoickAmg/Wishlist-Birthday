@@ -20,7 +20,7 @@ export async function rateLimit(key: string, limit: number, windowSec: number): 
                    then now() else rate_limits.window_start end
     returning count, window_start
   `);
-  const row = rowsOf(rows)[0];
+  const row = rowsOf<{ count: number; window_start: string }>(rows)[0];
   if (!row || row.count <= limit) return { ok: true };
   const elapsed = (Date.now() - new Date(row.window_start).getTime()) / 1000;
   return { ok: false, retryAfterSec: Math.max(1, Math.ceil(windowSec - elapsed)) };
@@ -32,7 +32,7 @@ export async function checkLock(key: string): Promise<Result> {
   const rows = await db.execute<{ locked_until: string | null }>(
     sql`select locked_until from rate_limits where key = ${"lock:" + key}`,
   );
-  const until = rowsOf(rows)[0]?.locked_until;
+  const until = rowsOf<{ locked_until: string | null }>(rows)[0]?.locked_until;
   if (until && new Date(until).getTime() > Date.now()) {
     return { ok: false, retryAfterSec: Math.ceil((new Date(until).getTime() - Date.now()) / 1000) };
   }

@@ -3,7 +3,7 @@ import { Big_Shoulders, Instrument_Serif, Hanken_Grotesk } from "next/font/googl
 import "./globals.css";
 
 // Titres : condensée, rythmée comme un menu de jeu, lisible en très grand (compte à rebours).
-const shoulders = Big_Shoulders({ variable: "--font-shoulders", subsets: ["latin"], display: "swap" });
+const shoulders = Big_Shoulders({ variable: "--font-shoulders", subsets: ["latin"], display: "swap", adjustFontFallback: false, fallback: ["Arial Narrow", "sans-serif"] });
 // Citations : italique d'inscription, côté vanité / memento mori.
 const instrument = Instrument_Serif({
   variable: "--font-instrument",
