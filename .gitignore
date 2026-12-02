@@ -44,3 +44,7 @@ next-env.d.ts
 # Base locale et fichiers envoyés en local
 /.data
 /public/uploads
+
+# Lots d'items à importer (photos personnelles)
+/import/*
+!/import/exemple.json

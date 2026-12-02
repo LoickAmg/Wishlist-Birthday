@@ -45,6 +45,16 @@ Administration : `http://localhost:3000/admin` (aucun lien public n'y mène).
 
 5. Facultatif mais recommandé : **Resend** (`RESEND_API_KEY`) pour les e-mails, **Cloudflare Turnstile** (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) contre les réservations automatiques.
 
+## Ajouter des items en lot
+
+Pour remplir la liste d'un coup (infos + photos du PC), copier `import/exemple.json` en `import/items.json`, mettre les photos dans `import/photos/`, puis :
+
+```powershell
+npm run items:import -- import/items.json
+```
+
+Sans option, la commande affiche seulement un aperçu et signale les erreurs (catégorie inconnue, photo introuvable). `--ecrire` enregistre dans la base locale ; `--prod --ecrire` enregistre sur le site en ligne, avec `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_SITE_URL` et `CRON_SECRET` dans `.env.production.local` (jamais versionné). Les photos sont réduites à 1600 px en WebP, les sources retrouvées par leur nom ou créées (site web et téléphone pour chacune), les attributs appris par catégorie. Un titre déjà présent est ignoré : on peut relancer sans doublon. Le dossier `import/` n'est pas versionné, sauf l'exemple.
+
 ## Commandes
 
 | Commande | Rôle |
@@ -55,6 +65,7 @@ Administration : `http://localhost:3000/admin` (aucun lien public n'y mène).
 | `npm run db:generate` | Nouvelle migration après une modification de `src/db/schema.ts` |
 | `npm run db:migrate` | Applique les migrations et les catégories de départ |
 | `npm run admin:create -- e-mail` | Crée ou remplace le compte administrateur |
+| `npm run items:import -- fichier.json` | Ajoute des items en lot (aperçu, `--ecrire`, `--prod`) |
 
 ## Sécurité
 

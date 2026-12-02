@@ -1,0 +1,228 @@
+/**
+ * Ajoute des items en lot depuis un fichier JSON (modèle : import/exemple.json).
+ *
+ *   npm run items:import -- import/items.json            → aperçu, rien n'est écrit
+ *   npm run items:import -- import/items.json --ecrire   → écrit dans la base locale (PGlite)
+ *   npm run items:import -- import/items.json --prod --ecrire
+ *        → écrit en production : lit DATABASE_URL, BLOB_READ_WRITE_TOKEN (et pour rafraîchir le site :
+ *          NEXT_PUBLIC_SITE_URL, CRON_SECRET) dans .env.production.local, jamais versionné.
+ *
+ * Même logique que l'admin : sources retrouvées par leur nom ou créées, attributs appris par catégorie,
+ * photos réduites à 1600 px en WebP. Un item dont le titre existe déjà est ignoré (relance sans doublon).
+ */
+import { loadEnvConfig } from "@next/env";
+
+const args = process.argv.slice(2);
+const PROD = args.includes("--prod");
+const WRITE = args.includes("--ecrire");
+const file = args.find((a) => !a.startsWith("--"));
+loadEnvConfig(process.cwd(), !PROD);
+
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { eq, ilike, sql } from "drizzle-orm";
+import sharp from "sharp";
+import { z } from "zod";
+import { createDb } from "../src/db/client";
+import * as schema from "../src/db/schema";
+import { parsePrice, slugify } from "../src/lib/format";
+import { sniffImage } from "../src/lib/image-sniff";
+
+const source = z.object({
+  nom: z.string().trim().min(1).max(80),
+  type: z.enum(["site", "contact", "magasin"]).default("site"),
+  /** Adresse du site ou de la page du magasin (source réutilisable). */
+  url: z.string().trim().url().max(500).optional(),
+  /** Téléphone d'un contact : jamais affiché sur le site public. */
+  telephone: z.string().trim().max(40).optional(),
+  /** Lien direct vers le produit chez cette source. */
+  lien: z.string().trim().url().max(1000).optional(),
+  prix: z.union([z.string(), z.number()]).optional(),
+  devise: z.string().length(3).optional(),
+  note: z.string().max(300).optional(),
+});
+
+const entry = z.object({
+  titre: z.string().trim().min(1).max(140),
+  description: z.string().max(2000).default(""),
+  /** Slug ou nom de catégorie : chaussures, vetements, accessoires, tech, jeux, livres, parfums, maison, experiences, abonnements, autre. */
+  categorie: z.string().optional(),
+  prix: z.union([z.string(), z.number()]).optional(),
+  devise: z.string().length(3).optional(),
+  /** 1 = sympa, 2 = envie, 3 = coup de cœur. */
+  envie: z.number().int().min(1).max(3).default(2),
+  attributs: z.record(z.string().max(60), z.string().max(120)).default({}),
+  /** Chemins de photos sur ce PC (absolus ou relatifs au fichier JSON). */
+  photos: z.array(z.string()).max(12).default([]),
+  /** Liens d'images déjà en ligne. */
+  imagesLiens: z.array(z.string().url()).max(12).default([]),
+  sources: z.array(source).max(10).default([]),
+  notesPrivees: z.string().max(4000).default(""),
+  secret: z.boolean().default(false),
+});
+
+const masked = (u?: string) => (u ? u.replace(/\/\/[^@]*@/, "//•••@").replace(/\?.*$/, "") : "base locale (PGlite)");
+
+async function storePhoto(absPath: string): Promise<string> {
+  const original = await readFile(absPath);
+  if (!sniffImage(original) && !/\.(heic|heif)$/i.test(absPath)) throw new Error(`pas une image reconnue : ${absPath}`);
+  const buf = await sharp(original).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
+  const name = `items/${Date.now()}-${randomBytes(6).toString("base64url")}.webp`;
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    const { put } = await import("@vercel/blob");
+    return (await put(name, buf, { access: "public", contentType: "image/webp" })).url;
+  }
+  if (PROD) throw new Error("BLOB_READ_WRITE_TOKEN manquant pour envoyer les photos en production.");
+  const out = path.join(process.cwd(), "public", "uploads", name);
+  await mkdir(path.dirname(out), { recursive: true });
+  await writeFile(out, buf);
+  return `/uploads/${name}`;
+}
+
+async function main() {
+  if (!file) throw new Error("Indique le fichier : npm run items:import -- import/items.json");
+  if (PROD && !process.env.DATABASE_URL) throw new Error("--prod : DATABASE_URL absent de .env.production.local.");
+  const baseDir = path.dirname(path.resolve(file));
+  const raw = JSON.parse(await readFile(file, "utf8"));
+  const parsed = z.array(entry).safeParse(Array.isArray(raw) ? raw : raw.items);
+  if (!parsed.success) {
+    for (const i of parsed.error.issues.slice(0, 10)) console.error(`✗ item ${i.path.join(".")} : ${i.message}`);
+    process.exit(1);
+  }
+  const list = parsed.data;
+
+  const db = await createDb();
+  const categories = await db.select().from(schema.categories);
+  const [settings] = await db.select().from(schema.settings).where(eq(schema.settings.id, 1));
+  const defaultCurrency = settings?.defaultCurrency ?? "XOF";
+
+  console.log(`Cible : ${masked(process.env.DATABASE_URL)} · ${list.length} item(s) · ${WRITE ? "ÉCRITURE" : "aperçu (ajoute --ecrire pour enregistrer)"}\n`);
+
+  let added = 0;
+  for (const it of list) {
+    const cat = it.categorie
+      ? categories.find((c) => c.slug === slugify(it.categorie!) || c.name.toLowerCase() === it.categorie!.toLowerCase())
+      : undefined;
+    const photos = it.photos.map((p) => path.resolve(baseDir, p));
+    const problems: string[] = [];
+    if (it.categorie && !cat) problems.push(`catégorie inconnue « ${it.categorie} »`);
+    for (const p of photos) {
+      try {
+        await readFile(p);
+      } catch {
+        problems.push(`photo introuvable : ${p}`);
+      }
+    }
+    const [existing] = await db.select({ id: schema.items.id }).from(schema.items).where(ilike(schema.items.title, it.titre)).limit(1);
+
+    const summary = [
+      cat?.name ?? "sans catégorie",
+      it.prix != null ? `${it.prix} ${it.devise ?? defaultCurrency}` : "sans prix",
+      `${photos.length + it.imagesLiens.length} image(s)`,
+      `${it.sources.length} source(s)`,
+      it.secret ? "SECRET" : null,
+    ].filter(Boolean);
+    if (existing) {
+      console.log(`↷ ${it.titre} : existe déjà, ignoré`);
+      continue;
+    }
+    if (problems.length) {
+      console.log(`✗ ${it.titre} : ${problems.join(" ; ")}`);
+      continue;
+    }
+    console.log(`${WRITE ? "+" : "·"} ${it.titre} (${summary.join(", ")})`);
+    if (!WRITE) continue;
+
+    const images = [
+      ...(await Promise.all(photos.map(async (p) => ({ url: await storePhoto(p), origin: "upload" as const })))),
+      ...it.imagesLiens.map((url) => ({ url, origin: "lien" as const })),
+    ];
+    const attributes = Object.fromEntries(
+      Object.entries(it.attributs)
+        .map(([k, v]) => [k, v.trim()] as const)
+        .filter(([, v]) => v),
+    );
+    let slug = slugify(it.titre) || "item";
+    const [clash] = await db.select({ id: schema.items.id }).from(schema.items).where(eq(schema.items.slug, slug)).limit(1);
+    if (clash) slug = `${slug}-${randomBytes(3).toString("hex")}`;
+    const [{ min }] = await db.select({ min: sql<number>`coalesce(min(${schema.items.sortOrder}), 0)` }).from(schema.items);
+
+    const [row] = await db
+      .insert(schema.items)
+      .values({
+        slug,
+        title: it.titre,
+        description: it.description.trim(),
+        categoryId: cat?.id ?? null,
+        priceCents: parsePrice(it.prix != null ? String(it.prix) : null),
+        currency: (it.devise ?? defaultCurrency).toUpperCase(),
+        priority: it.envie,
+        isSecret: it.secret,
+        privateNotes: it.notesPrivees,
+        attributes,
+        sortOrder: Number(min) - 1,
+      })
+      .returning({ id: schema.items.id });
+
+    if (images.length) {
+      await db.insert(schema.itemImages).values(images.map((img, position) => ({ itemId: row.id, url: img.url, origin: img.origin, alt: it.titre, position })));
+    }
+
+    const seen = new Set<string>();
+    for (const s of it.sources) {
+      let [found] = await db.select().from(schema.sources).where(ilike(schema.sources.name, s.nom)).limit(1);
+      if (!found) {
+        [found] = await db
+          .insert(schema.sources)
+          .values({ kind: s.type, name: s.nom, url: s.url ?? null, phone: s.telephone ?? null })
+          .returning();
+      }
+      if (seen.has(found.id)) continue;
+      seen.add(found.id);
+      await db.update(schema.sources).set({ lastUsedAt: new Date() }).where(eq(schema.sources.id, found.id));
+      await db.insert(schema.itemSources).values({
+        itemId: row.id,
+        sourceId: found.id,
+        priceCents: parsePrice(s.prix != null ? String(s.prix) : null),
+        currency: s.devise ?? null,
+        url: s.lien ?? null,
+        note: s.note ?? "",
+      });
+    }
+
+    if (cat) {
+      for (const [key, value] of Object.entries(attributes)) {
+        await db
+          .insert(schema.profileAttributes)
+          .values({ categoryId: cat.id, key, value })
+          .onConflictDoUpdate({
+            target: [schema.profileAttributes.categoryId, schema.profileAttributes.key, schema.profileAttributes.value],
+            set: { uses: sql`${schema.profileAttributes.uses} + 1`, lastUsedAt: new Date() },
+          });
+      }
+    }
+    added++;
+  }
+
+  console.log(`\n${WRITE ? `${added} item(s) ajouté(s).` : "Aperçu terminé, rien n'a été écrit."}`);
+  if (!WRITE || !added) return;
+
+  // Le site public garde la liste en cache : on lui demande de la relire.
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "");
+  if (PROD && site && process.env.CRON_SECRET) {
+    const res = await fetch(`${site}/api/revalidate`, { method: "POST", headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }).catch(() => null);
+    if (res?.ok) console.log("Site public rafraîchi.");
+    else console.log(`Rafraîchissement automatique impossible (${res?.status ?? "réseau"}) : ouvre un item dans /admin et clique Enregistrer.`);
+  } else if (PROD) {
+    console.log("Pour voir les items sur le site tout de suite : ouvre un item dans /admin et clique Enregistrer.");
+  }
+}
+
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    const cause = e instanceof Error && e.cause instanceof Error ? ` (${e.cause.message})` : "";
+    console.error(`✗ ${e instanceof Error ? e.message : e}${cause}`);
+    process.exit(1);
+  });

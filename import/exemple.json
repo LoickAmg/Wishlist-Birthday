@@ -1,0 +1,25 @@
+[
+  {
+    "titre": "Air Force 1 '07",
+    "description": "Blanches, modèle classique.",
+    "categorie": "chaussures",
+    "prix": 75000,
+    "devise": "XOF",
+    "envie": 3,
+    "attributs": { "pointure": "44", "marque": "Nike", "couleur": "Blanc" },
+    "photos": ["photos/af1-face.jpg", "photos/af1-profil.jpg"],
+    "imagesLiens": [],
+    "sources": [
+      {
+        "nom": "Sneakers Store Cotonou",
+        "type": "magasin",
+        "url": "https://exemple-boutique.bj",
+        "telephone": "+229 00 00 00 00",
+        "prix": 75000,
+        "note": "Pointure 44 dispo en boutique"
+      }
+    ],
+    "notesPrivees": "Vu au rayon du fond.",
+    "secret": false
+  }
+]
