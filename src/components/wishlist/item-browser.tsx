@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { PublicItem } from "@/lib/queries";
-import { formatPrice, STATUS_LABEL } from "@/lib/format";
+import { displayPrice, STATUS_LABEL } from "@/lib/format";
 import { ItemDialog } from "./item-dialog";
 import { Icon } from "@/components/icons";
 
@@ -69,7 +69,7 @@ export function ItemBrowser({ items, categories, turnstileSiteKey }: { items: Pu
       <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {visible.map((item, idx) => {
           const cover = item.images[0];
-          const price = formatPrice(item.priceCents, item.currency);
+          const price = displayPrice(item);
           const taken = item.status !== "disponible";
           return (
             <li key={item.id} data-reveal>

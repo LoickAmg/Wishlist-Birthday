@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { PublicItem } from "@/lib/queries";
-import { formatPrice, STATUS_LABEL } from "@/lib/format";
+import { displayPrice, formatPrice, searchUrl, STATUS_LABEL } from "@/lib/format";
 import { cancelReservation, reserveItem } from "@/app/actions/reservations";
 import { Icon } from "@/components/icons";
 import { Turnstile } from "./turnstile";
@@ -54,7 +54,9 @@ export function ItemDialog({ item, categoryName, onClose, turnstileSiteKey }: Pr
 
   if (!item) return <dialog ref={ref} className="hidden" />;
 
-  const price = formatPrice(item.priceCents, item.currency);
+  const price = displayPrice(item);
+  // Les sources les moins chères d'abord ; celles sans prix à la fin.
+  const sources = [...item.sources].sort((a, b) => (a.priceCents ?? Infinity) - (b.priceCents ?? Infinity));
   const attrs = Object.entries(item.attributes ?? {});
   const available = item.status === "disponible";
 
@@ -169,11 +171,14 @@ export function ItemDialog({ item, categoryName, onClose, turnstileSiteKey }: Pr
               </dl>
             )}
 
-            {item.sources.length > 0 && (
-              <div>
+            <div>
                 <p className="mb-2 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-givre/60">Où le trouver</p>
+                {sources.length === 0 && (
+                  <p className="mb-3 text-givre/80">Pas d&apos;adresse imposée : trouve-le où tu préfères.</p>
+                )}
+                {sources.length > 0 && (
                 <ul className="flex flex-col gap-1.5">
-                  {item.sources.map((s, i) => {
+                  {sources.map((s, i) => {
                     const p = formatPrice(s.priceCents, s.currency ?? item.currency);
                     const label = (
                       <>
@@ -196,8 +201,17 @@ export function ItemDialog({ item, categoryName, onClose, turnstileSiteKey }: Pr
                     );
                   })}
                 </ul>
+                )}
+                <a
+                  href={searchUrl(item.title, item.attributes)}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className={`inline-flex items-center gap-2 text-sm text-givre/80 underline decoration-ligne underline-offset-4 hover:text-os hover:decoration-azur ${sources.length ? "mt-3" : ""}`}
+                >
+                  <Icon name="search" size={16} className="text-azur" />
+                  {sources.length ? "Ou cherche ailleurs" : "Chercher en ligne"}
+                </a>
               </div>
-            )}
 
             <div className="mt-auto border-t border-ligne pt-5">
               {available ? (

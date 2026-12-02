@@ -39,3 +39,23 @@ export const STATUS_LABEL = {
   reserve: "Réservé",
   offert: "Déjà offert",
 } as const;
+
+type Priced = { priceCents: number | null; currency: string; sources: { priceCents: number | null; currency: string | null }[] };
+
+/** Prix de l'item, ou à défaut le moins cher de ses sources (« dès … »). */
+export function displayPrice(item: Priced): string | null {
+  const own = formatPrice(item.priceCents, item.currency);
+  if (own) return own;
+  const priced = item.sources
+    .filter((s) => s.priceCents != null)
+    .sort((a, b) => (a.priceCents ?? 0) - (b.priceCents ?? 0));
+  if (!priced.length) return null;
+  const cheapest = formatPrice(priced[0].priceCents, priced[0].currency ?? item.currency);
+  return priced.length > 1 ? `Dès ${cheapest}` : cheapest;
+}
+
+/** Lien de recherche pour trouver l'item soi-même (titre + marque si connue). */
+export function searchUrl(title: string, attributes?: Record<string, string> | null): string {
+  const brand = attributes?.marque && !title.toLowerCase().includes(attributes.marque.toLowerCase()) ? ` ${attributes.marque}` : "";
+  return `https://www.google.com/search?q=${encodeURIComponent(`${title}${brand}`)}`;
+}

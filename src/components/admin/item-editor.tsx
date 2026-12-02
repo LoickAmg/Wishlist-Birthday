@@ -483,7 +483,13 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
 
       {/* Sources */}
       <section className="flex flex-col gap-4">
-        <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide">Où l&apos;acheter</h2>
+        <div>
+          <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide">Où l&apos;acheter</h2>
+          <p className="mt-1 text-sm text-givre/70">
+            Facultatif. Ajoute autant de sources que tu veux, chacune avec son prix (ex. le même cardigan chez deux personnes). Sans source, les
+            invités voient « trouve-le où tu préfères » avec un bouton de recherche.
+          </p>
+        </div>
         {links.length > 0 && (
           <ul className="flex flex-col gap-2">
             {links.map((l) => {
@@ -519,13 +525,23 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
                       ))}
                     </select>
                   </div>
-                  <input
-                    value={kind === "contact" ? l.note : l.url}
-                    onChange={(e) => (kind === "contact" ? update({ note: e.target.value }) : update({ url: e.target.value }))}
-                    placeholder={kind === "contact" ? "Note (ex. taille dispo en boutique)" : "Lien exact du produit"}
-                    className={`${inputCls} py-2`}
-                    aria-label={kind === "contact" ? "Note" : "Lien du produit"}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <input
+                      value={l.url}
+                      onChange={(e) => update({ url: e.target.value })}
+                      placeholder="Lien exact du produit (facultatif)"
+                      className={`${inputCls} py-2`}
+                      aria-label={`Lien du produit chez ${name}`}
+                    />
+                    <input
+                      value={l.note}
+                      onChange={(e) => update({ note: e.target.value })}
+                      maxLength={300}
+                      placeholder="Note privée (ex. taille dispo, à récupérer samedi)"
+                      className={`${inputCls} py-2 text-sm`}
+                      aria-label={`Note privée pour ${name}`}
+                    />
+                  </div>
                   <button type="button" onClick={() => setLinks((p) => p.filter((x) => x.key !== l.key))} className="grid size-9 place-items-center text-givre/60 hover:text-danger" aria-label={`Retirer ${name}`}>
                     <Icon name="trash" size={16} />
                   </button>
