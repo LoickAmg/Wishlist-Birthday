@@ -35,7 +35,7 @@ Administration : `http://localhost:3000/admin` (aucun lien public n'y mène).
 1. **Neon** : créer un projet, copier la chaîne de connexion « pooled ».
 2. **Vercel** : importer le dépôt, puis dans *Settings → Environment Variables* renseigner les variables de `.env.example` (au minimum `DATABASE_URL`, `IP_SALT`, `CRON_SECRET`, `NEXT_PUBLIC_SITE_URL`).
 3. **Vercel Blob** : *Storage → Create → Blob*, relier au projet (ajoute `BLOB_READ_WRITE_TOKEN`).
-4. Depuis ton PC, avec la chaîne Neon :
+4. Depuis ton PC, avec la chaîne Neon (ces deux commandes ignorent `.env.production.local` : la base visée est celle de `DATABASE_URL` dans la fenêtre, sinon la base locale) :
 
    ```powershell
    $env:DATABASE_URL = "postgresql://…"
@@ -53,7 +53,7 @@ Pour remplir la liste d'un coup (infos + photos du PC), copier `import/exemple.j
 npm run items:import -- import/items.json
 ```
 
-Sans option, la commande affiche seulement un aperçu et signale les erreurs (catégorie inconnue, photo introuvable). `--ecrire` enregistre dans la base locale ; `--prod --ecrire` enregistre sur le site en ligne, avec `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_SITE_URL` et `CRON_SECRET` dans `.env.production.local` (jamais versionné). Les photos sont réduites à 1600 px en WebP, les sources retrouvées par leur nom ou créées (site web et téléphone pour chacune), les attributs appris par catégorie. Un titre déjà présent est ignoré : on peut relancer sans doublon. Le dossier `import/` n'est pas versionné, sauf l'exemple.
+Sans option, la commande affiche seulement un aperçu et signale les erreurs (catégorie inconnue, photo introuvable). `--ecrire` enregistre dans la base locale ; `--prod --ecrire` enregistre sur le site en ligne, avec `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_SITE_URL` et `CRON_SECRET` dans `.env.production.local` (jamais versionné). Les photos sont réduites à 1600 px en WebP, les sources retrouvées par leur nom ou créées (site web et téléphone pour chacune), les attributs appris par catégorie. Un titre déjà présent est ignoré : on peut relancer sans doublon. Avec `--completer`, les photos d'un item déjà présent sont ajoutées à la suite des siennes. Le dossier `import/` n'est pas versionné, sauf l'exemple.
 
 ## Commandes
 

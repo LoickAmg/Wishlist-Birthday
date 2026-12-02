@@ -8,13 +8,16 @@
  *          NEXT_PUBLIC_SITE_URL, CRON_SECRET) dans .env.production.local, jamais versionné.
  *
  * Même logique que l'admin : sources retrouvées par leur nom ou créées, attributs appris par catégorie,
- * photos réduites à 1600 px en WebP. Un item dont le titre existe déjà est ignoré (relance sans doublon).
+ * photos réduites à 1600 px en WebP. Un item dont le titre existe déjà est ignoré (relance sans doublon),
+ * sauf avec --completer : ses photos et liens d'images sont alors ajoutés à la suite des siens.
  */
 import { loadEnvConfig } from "@next/env";
 
 const args = process.argv.slice(2);
 const PROD = args.includes("--prod");
 const WRITE = args.includes("--ecrire");
+/** Item déjà en ligne : ajoute ses nouvelles photos au lieu de l'ignorer. */
+const COMPLETE = args.includes("--completer");
 const file = args.find((a) => !a.startsWith("--"));
 loadEnvConfig(process.cwd(), !PROD);
 
@@ -80,6 +83,14 @@ async function storePhoto(absPath: string): Promise<string> {
   return `/uploads/${name}`;
 }
 
+let openDb: unknown = null;
+
+/** Ferme la connexion (postgres-js ou PGlite) : quitter avec process.exit la laisse ouverte et Node plante sous Windows. */
+async function closeDb() {
+  const client = (openDb as { $client?: { end?: () => Promise<void>; close?: () => Promise<void> } } | null)?.$client;
+  await (client?.end?.() ?? client?.close?.())?.catch(() => undefined);
+}
+
 async function main() {
   if (!file) throw new Error("Indique le fichier : npm run items:import -- import/items.json");
   if (PROD && !process.env.DATABASE_URL) throw new Error("--prod : DATABASE_URL absent de .env.production.local.");
@@ -93,6 +104,7 @@ async function main() {
   const list = parsed.data;
 
   const db = await createDb();
+  openDb = db;
   const categories = await db.select().from(schema.categories);
   const [settings] = await db.select().from(schema.settings).where(eq(schema.settings.id, 1));
   const defaultCurrency = settings?.defaultCurrency ?? "XOF";
@@ -100,6 +112,7 @@ async function main() {
   console.log(`Cible : ${masked(process.env.DATABASE_URL)} · ${list.length} item(s) · ${WRITE ? "ÉCRITURE" : "aperçu (ajoute --ecrire pour enregistrer)"}\n`);
 
   let added = 0;
+  let completed = 0;
   for (const it of list) {
     const cat = it.categorie
       ? categories.find((c) => c.slug === slugify(it.categorie!) || c.name.toLowerCase() === it.categorie!.toLowerCase())
@@ -123,12 +136,30 @@ async function main() {
       `${it.sources.length} source(s)`,
       it.secret ? "SECRET" : null,
     ].filter(Boolean);
-    if (existing) {
-      console.log(`↷ ${it.titre} : existe déjà, ignoré`);
-      continue;
-    }
     if (problems.length) {
       console.log(`✗ ${it.titre} : ${problems.join(" ; ")}`);
+      continue;
+    }
+    if (existing) {
+      const extra = photos.length + it.imagesLiens.length;
+      if (!COMPLETE || !extra) {
+        console.log(`↷ ${it.titre} : existe déjà, ignoré${extra ? " (--completer pour ajouter ses photos)" : ""}`);
+        continue;
+      }
+      console.log(`${WRITE ? "+" : "·"} ${it.titre} : existe déjà, ${extra} image(s) à ajouter`);
+      if (!WRITE) continue;
+      const [{ next }] = await db
+        .select({ next: sql<number>`coalesce(max(${schema.itemImages.position}) + 1, 0)` })
+        .from(schema.itemImages)
+        .where(eq(schema.itemImages.itemId, existing.id));
+      const added = [
+        ...(await Promise.all(photos.map(async (p) => ({ url: await storePhoto(p), origin: "upload" as const })))),
+        ...it.imagesLiens.map((url) => ({ url, origin: "lien" as const })),
+      ];
+      await db
+        .insert(schema.itemImages)
+        .values(added.map((img, i) => ({ itemId: existing.id, url: img.url, origin: img.origin, alt: it.titre, position: Number(next) + i })));
+      completed++;
       continue;
     }
     console.log(`${WRITE ? "+" : "·"} ${it.titre} (${summary.join(", ")})`);
@@ -205,13 +236,15 @@ async function main() {
     added++;
   }
 
-  console.log(`\n${WRITE ? `${added} item(s) ajouté(s).` : "Aperçu terminé, rien n'a été écrit."}`);
-  if (!WRITE || !added) return;
+  const done = `${added} item(s) ajouté(s)${completed ? `, ${completed} complété(s)` : ""}.`;
+  console.log(`\n${WRITE ? done : "Aperçu terminé, rien n'a été écrit."}`);
+  if (!WRITE || !(added + completed)) return;
 
   // Le site public garde la liste en cache : on lui demande de la relire.
   const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "");
   if (PROD && site && process.env.CRON_SECRET) {
     const res = await fetch(`${site}/api/revalidate`, { method: "POST", headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }).catch(() => null);
+    await res?.text().catch(() => "");
     if (res?.ok) console.log("Site public rafraîchi.");
     else console.log(`Rafraîchissement automatique impossible (${res?.status ?? "réseau"}) : ouvre un item dans /admin et clique Enregistrer.`);
   } else if (PROD) {
@@ -220,9 +253,9 @@ async function main() {
 }
 
 main()
-  .then(() => process.exit(0))
   .catch((e) => {
     const cause = e instanceof Error && e.cause instanceof Error ? ` (${e.cause.message})` : "";
     console.error(`✗ ${e instanceof Error ? e.message : e}${cause}`);
-    process.exit(1);
-  });
+    process.exitCode = 1;
+  })
+  .finally(closeDb);

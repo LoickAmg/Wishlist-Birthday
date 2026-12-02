@@ -3,7 +3,9 @@
  * Local (PGlite) : `npm run db:migrate`. Neon : définir DATABASE_URL avant.
  */
 import { loadEnvConfig } from "@next/env";
-loadEnvConfig(process.cwd());
+// Mode développement explicite : sans ce « true », Next lit .env.production.local et viserait la base en ligne.
+// Pour Neon, définir DATABASE_URL dans la fenêtre PowerShell avant la commande.
+loadEnvConfig(process.cwd(), true);
 
 import { sql } from "drizzle-orm";
 import { createDb } from "../src/db/client";

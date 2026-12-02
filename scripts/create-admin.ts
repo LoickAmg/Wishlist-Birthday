@@ -4,7 +4,9 @@
  * Le mot de passe est demandé sans être affiché. Le QR code A2F s'affiche dans le terminal.
  */
 import { loadEnvConfig } from "@next/env";
-loadEnvConfig(process.cwd());
+// Mode développement explicite : sans ce « true », Next lit .env.production.local et viserait la base en ligne.
+// Pour Neon, définir DATABASE_URL dans la fenêtre PowerShell avant la commande.
+loadEnvConfig(process.cwd(), true);
 
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
