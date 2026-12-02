@@ -594,24 +594,21 @@ function AddSource({ available, onAdd }: { available: Source[]; onAdd: (l: Pick<
           Nom
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={inputCls} placeholder={kind === "contact" ? "Mon cousin (Zalando)" : "Nike.com"} />
         </label>
-        {kind === "contact" ? (
-          <label className={labelCls}>
-            Téléphone (privé)
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} inputMode="tel" className={inputCls} />
-          </label>
-        ) : (
-          <label className={labelCls}>
-            Site web
-            <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" placeholder="https://…" className={inputCls} />
-          </label>
-        )}
-        <div className="flex items-end gap-2">
+        <label className={labelCls}>
+          Site web
+          <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" placeholder="https://…" className={inputCls} />
+        </label>
+        <label className={labelCls}>
+          Téléphone (privé)
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} inputMode="tel" placeholder="+229 …" className={inputCls} />
+        </label>
+        <div className="flex items-end gap-2 sm:col-span-2">
           <button
             type="button"
-            disabled={!name.trim()}
+            disabled={!name.trim() || (url.trim() !== "" && !/^https?:\/\/\S+\.\S+/.test(url.trim()))}
             className={primaryBtn}
             onClick={() => {
-              onAdd({ create: { kind, name: name.trim(), url: kind === "contact" ? undefined : url.trim() || undefined, phone: phone.trim() || undefined } });
+              onAdd({ create: { kind, name: name.trim(), url: url.trim() || undefined, phone: phone.trim() || undefined } });
               setName("");
               setUrl("");
               setPhone("");

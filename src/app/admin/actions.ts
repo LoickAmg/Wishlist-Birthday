@@ -226,6 +226,8 @@ export async function saveSource(_: SaveState, form: FormData): Promise<SaveStat
   const values = { kind: v.kind, name: v.name, url: v.url || null, phone: v.phone || null, privateNote: v.privateNote ?? "" };
   if (id) await db.update(schema.sources).set(values).where(eq(schema.sources.id, id));
   else await db.insert(schema.sources).values(values);
+  // Le site web d'un magasin ou d'un site est affiché sur la liste publique.
+  updateTag(PUBLIC_TAG);
   revalidatePath("/admin/sources");
   return { ok: true };
 }

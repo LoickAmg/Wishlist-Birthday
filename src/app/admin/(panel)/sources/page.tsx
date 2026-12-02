@@ -17,7 +17,7 @@ export default async function SourcesPage() {
       <div>
         <h1 className="-skew-x-6 font-display text-5xl font-black uppercase leading-none tracking-tight">Sources</h1>
         <p className="mt-2 max-w-xl text-sm text-givre/70">
-          Sites, magasins et contacts réutilisables. Les plus récemment utilisés apparaissent en premier dans le formulaire d&apos;item. Les
+          Sites, magasins et contacts réutilisables, avec site web et téléphone pour chacun. Les plus récemment utilisés apparaissent en premier dans le formulaire d&apos;item. Les
           téléphones et notes restent privés.
         </p>
       </div>
@@ -27,7 +27,7 @@ export default async function SourcesPage() {
       ) : (
         <ul className="flex flex-col gap-2">
           {sources.map((s) => (
-            <li key={s.id} className="cut cut-sm flex items-center gap-4 bg-nuit p-4">
+            <li key={s.id} className="cut cut-sm flex flex-wrap items-center gap-4 bg-nuit p-4">
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">{s.name}</p>
                 <p className="truncate text-sm text-givre/60">
@@ -41,6 +41,10 @@ export default async function SourcesPage() {
                 <input type="hidden" name="id" value={s.id} />
                 <ConfirmButton message={`Supprimer la source « ${s.name} » ? Elle sera retirée de tous les items.`} label={`Supprimer ${s.name}`} />
               </form>
+              <details className="w-full [&[open]>summary]:mb-3">
+                <summary className="cursor-pointer text-sm font-semibold text-azur">Modifier (site, téléphone, note)</summary>
+                <SourceForm initial={{ id: s.id, kind: s.kind, name: s.name, url: s.url, phone: s.phone, privateNote: s.privateNote ?? "" }} />
+              </details>
             </li>
           ))}
         </ul>
