@@ -34,7 +34,7 @@ export function ItemBrowser({ items, categories, turnstileSiteKey }: { items: Pu
   const menu = [{ id: "tout", name: "Tout voir", count: items.length }, ...used];
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[15rem_1fr] lg:gap-14">
+    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-14">
       {/* Menu des catégories, façon menu de jeu : épinglé sur ordinateur, défilant sur mobile. */}
       <nav aria-label="Catégories" className="lg:sticky lg:top-10 lg:self-start">
         <ul className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-2 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
@@ -66,7 +66,7 @@ export function ItemBrowser({ items, categories, turnstileSiteKey }: { items: Pu
         </ul>
       </nav>
 
-      <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {visible.map((item, idx) => {
           const cover = item.images[0];
           const price = displayPrice(item);

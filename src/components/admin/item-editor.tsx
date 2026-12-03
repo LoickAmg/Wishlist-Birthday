@@ -506,8 +506,8 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
               const kind = src?.kind ?? l.create?.kind ?? "site";
               const update = (patch: Partial<SourceLink>) => setLinks((p) => p.map((x) => (x.key === l.key ? { ...x, ...patch } : x)));
               return (
-                <li key={l.key} className="cut cut-sm grid gap-2 bg-nuit p-3 sm:grid-cols-[1fr_1.3fr_1.4fr_auto] sm:items-center">
-                  <div>
+                <li key={l.key} className="cut cut-sm @container grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 bg-nuit p-3">
+                  <div className="min-w-0">
                     <p className="font-semibold">
                       {l.create ? (
                         <input
@@ -525,17 +525,20 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
                       {l.create && " · sera enregistrée pour la réutiliser"}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <input value={l.price} onChange={(e) => update({ price: e.target.value })} placeholder="Prix" inputMode="decimal" className={`${inputCls} tabular min-w-0 py-2`} aria-label={`Prix chez ${name}, ou bas de la fourchette`} />
+                  <button type="button" onClick={() => setLinks((p) => p.filter((x) => x.key !== l.key))} className="grid size-9 place-items-center text-givre/60 hover:text-danger" aria-label={`Retirer ${name}`}>
+                    <Icon name="trash" size={16} />
+                  </button>
+                  <div className="col-span-2 flex items-center gap-2 @lg:max-w-md">
+                    <input value={l.price} onChange={(e) => update({ price: e.target.value })} placeholder="Prix" inputMode="decimal" className={`${inputCls} tabular min-w-0 flex-1 py-2`} aria-label={`Prix chez ${name}, ou bas de la fourchette`} />
                     <span className="text-xs text-givre/60">à</span>
-                    <input value={l.priceMax} onChange={(e) => update({ priceMax: e.target.value })} placeholder="max" inputMode="decimal" className={`${inputCls} tabular min-w-0 py-2`} aria-label={`Prix maximum chez ${name} (facultatif)`} />
-                    <select value={l.currency} onChange={(e) => update({ currency: e.target.value })} className={`${inputCls} w-24 py-2`} aria-label="Devise">
+                    <input value={l.priceMax} onChange={(e) => update({ priceMax: e.target.value })} placeholder="max" inputMode="decimal" className={`${inputCls} tabular min-w-0 flex-1 py-2`} aria-label={`Prix maximum chez ${name} (facultatif)`} />
+                    <select value={l.currency} onChange={(e) => update({ currency: e.target.value })} className={`${inputCls} flex-none basis-24 py-2`} aria-label="Devise">
                       {CURRENCIES.map((c) => (
                         <option key={c}>{c}</option>
                       ))}
                     </select>
                   </div>
-                  <div className="flex flex-col gap-1">
+                  <div className="col-span-2 grid gap-2 @lg:grid-cols-2">
                     <input
                       value={l.url}
                       onChange={(e) => update({ url: e.target.value })}
@@ -552,9 +555,6 @@ export function ItemEditor({ item, categories, sources, profile, defaultCurrency
                       aria-label={`Note privée pour ${name}`}
                     />
                   </div>
-                  <button type="button" onClick={() => setLinks((p) => p.filter((x) => x.key !== l.key))} className="grid size-9 place-items-center text-givre/60 hover:text-danger" aria-label={`Retirer ${name}`}>
-                    <Icon name="trash" size={16} />
-                  </button>
                 </li>
               );
             })}

@@ -31,13 +31,16 @@ export function Motion() {
 
       document.documentElement.classList.add("motion-ready");
 
-      const ctx = gsap.context(() => {
-        ScrollTrigger.batch("[data-reveal]", {
+      const reveal = (targets: string | Element[]) =>
+        ScrollTrigger.batch(targets, {
           start: "top 88%",
           once: true,
           onEnter: (els) =>
             gsap.to(els, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out", stagger: 0.06, overwrite: true }),
         });
+
+      const ctx = gsap.context(() => {
+        reveal("[data-reveal]");
 
         gsap.utils.toArray<HTMLElement>("[data-parallax]").forEach((el) => {
           const speed = Number(el.dataset.parallax) || 0.2;
@@ -60,6 +63,29 @@ export function Motion() {
         }
       });
 
+      // Éléments montés après coup (filtre par catégorie) : ils reçoivent aussi leur révélation,
+      // sinon ils resteraient invisibles. Les positions sont recalculées car la hauteur a changé.
+      let pending = 0;
+      const observer = new MutationObserver((records) => {
+        const added: Element[] = [];
+        let removed = false;
+        const hasReveal = (n: Node) =>
+          n instanceof Element && (n.matches("[data-reveal]") || n.querySelector("[data-reveal]") !== null);
+        for (const r of records) {
+          r.addedNodes.forEach((n) => {
+            if (!(n instanceof Element)) return;
+            if (n.matches("[data-reveal]")) added.push(n);
+            added.push(...n.querySelectorAll("[data-reveal]"));
+          });
+          if (!removed) r.removedNodes.forEach((n) => (removed ||= hasReveal(n)));
+        }
+        if (!added.length && !removed) return;
+        if (added.length) ctx.add(() => reveal(added));
+        cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(() => ScrollTrigger.refresh());
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+
       // Liens d'ancre internes : défilement fluide.
       const onClick = (e: MouseEvent) => {
         const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]');
@@ -74,6 +100,8 @@ export function Motion() {
 
       cleanup = () => {
         document.removeEventListener("click", onClick);
+        observer.disconnect();
+        cancelAnimationFrame(pending);
         ctx.revert();
         gsap.ticker.remove(raf);
         lenis.destroy();
